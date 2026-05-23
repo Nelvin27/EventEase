@@ -1,0 +1,6 @@
+{
+  "name": "EventEase",
+  "description": "A digital platform to replace manual event management for student organizations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

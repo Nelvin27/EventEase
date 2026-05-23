@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User account profiling for students and officers",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The Firebase Authentication UID" },
+        "name": { "type": "string", "description": "Display name of the user" },
+        "email": { "type": "string", "description": "Electronic mail address" },
+        "role": { "type": "string", "enum": ["student", "officer"], "description": "User role determining permissions" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when the user profile was created" }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Event created by organization officers for student registration",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique identifier of the event" },
+        "title": { "type": "string", "description": "Title of the event" },
+        "description": { "type": "string", "description": "Detailed event description" },
+        "date": { "type": "string", "description": "Day of the event (YYYY-MM-DD)" },
+        "time": { "type": "string", "description": "Hour of the event (HH:MM)" },
+        "venue": { "type": "string", "description": "Physical or virtual location" },
+        "organization": { "type": "string", "description": "Hosting student organization name" },
+        "capacity": { "type": "integer", "description": "Maximum number of attendees" },
+        "status": { "type": "string", "enum": ["active", "completed"], "description": "Current status of the event" },
+        "createdBy": { "type": "string", "description": "UID of the officer who created the event" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when the event was created" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Timestamp when the event was last updated" }
+      },
+      "required": ["title", "description", "date", "time", "venue", "organization", "capacity", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Records student RSVP and attendance tracking for an event",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique ID formed by eventId_userId" },
+        "eventId": { "type": "string", "description": "The event unique ID" },
+        "userId": { "type": "string", "description": "The student UID" },
+        "studentName": { "type": "string", "description": "Name of the student RSVPing" },
+        "studentEmail": { "type": "string", "description": "Email of the student RSVPing" },
+        "rsvpedAt": { "type": "string", "format": "date-time", "description": "Timestamp of the RSVP" },
+        "attended": { "type": "boolean", "description": "Indicator if the student attended" },
+        "attendedAt": { "type": "string", "format": "date-time", "description": "Timestamp when attendance was checked in" }
+      },
+      "required": ["eventId", "userId", "studentName", "studentEmail", "rsvpedAt", "attended"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile collection"
+    },
+    "events/{eventId}": {
+      "schema": "Event",
+      "description": "Events listing table"
+    },
+    "registrations/{registrationId}": {
+      "schema": "Registration",
+      "description": "RSVP and checklist records"
+    }
+  }
+}

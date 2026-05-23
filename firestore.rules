@@ -1,0 +1,153 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Auth state check
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // ID validation helper
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Role helper
+    function getRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+
+    function isOfficer() {
+      return isSignedIn() && getRole() == 'officer';
+    }
+
+    function isMaster() {
+      return isSignedIn() && getRole() == 'master';
+    }
+
+    // Helper shortcuts
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+
+    // Users
+    match /users/{userId} {
+      function isValidUser(user) {
+        return user.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt'])
+          && user.keys().size() == 5
+          && user.uid is string
+          && user.email is string
+          && (user.role == 'student' || user.role == 'officer' || user.role == 'master')
+          && user.name is string
+          && user.name.size() <= 100;
+      }
+
+      allow get: if isSignedIn() && (request.auth.uid == userId || getRole() == 'officer' || getRole() == 'master');
+      allow list: if isSignedIn() && (getRole() == 'officer' || getRole() == 'master');
+      
+      allow create: if isSignedIn() && request.auth.uid == userId 
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().email == request.auth.token.email
+        && (incoming().role == 'student' || incoming().role == 'master' || incoming().role == 'officer')
+        && incoming().createdAt == request.time;
+        
+      allow update: if isSignedIn() && (
+        // Self-update details (Cannot change role, preserves createdAt)
+        (request.auth.uid == userId && isValidUser(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().email == request.auth.token.email
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt)
+        ||
+        // Master updates any user role or profile
+        (getRole() == 'master' && isValidUser(incoming())
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().createdAt == existing().createdAt)
+      );
+    }
+
+    // Events
+    match /events/{eventId} {
+      function isValidEvent(event) {
+        return event.keys().hasAll(['title', 'description', 'date', 'time', 'venue', 'organization', 'capacity', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && event.keys().size() == 11
+          && event.title is string
+          && event.title.size() <= 200
+          && event.description is string
+          && event.description.size() <= 5000
+          && event.date is string
+          && event.time is string
+          && event.venue is string
+          && event.venue.size() <= 500
+          && event.organization is string
+          && event.organization.size() <= 200
+          && event.capacity is int
+          && event.capacity >= 1
+          && (event.status == 'active' || event.status == 'completed')
+          && event.createdBy == request.auth.uid
+          && event.createdAt is timestamp
+          && event.updatedAt is timestamp;
+      }
+
+      allow get, list: if isSignedIn();
+      allow create: if isOfficer() && isValidEvent(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isOfficer()
+        && existing().status != 'completed'
+        && isValidEvent(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    // Registrations
+    match /registrations/{registrationId} {
+      function isValidRegistration(reg) {
+        return reg.keys().hasAll(['id', 'eventId', 'userId', 'studentName', 'studentEmail', 'rsvpedAt', 'attended', 'attendedAt'])
+          && reg.keys().size() == 8
+          && reg.id is string
+          && reg.id.size() <= 128
+          && reg.eventId is string
+          && reg.userId is string
+          && reg.studentName is string
+          && reg.studentName.size() <= 100
+          && reg.studentEmail is string
+          && reg.studentEmail.size() <= 100
+          && reg.rsvpedAt is timestamp
+          && reg.attended is bool;
+      }
+
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || getRole() == 'officer' || getRole() == 'master');
+      
+      allow create: if isSignedIn()
+        && isValidId(registrationId)
+        && isValidRegistration(incoming())
+        && incoming().id == registrationId
+        && incoming().userId == request.auth.uid
+        && incoming().studentEmail == request.auth.token.email
+        && incoming().rsvpedAt == request.time
+        && incoming().attended == false
+        && incoming().attendedAt == null
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+
+      allow update: if isSignedIn()
+        && (
+          // Student updates name
+          (request.auth.uid == existing().userId && incoming().diff(existing()).affectedKeys().hasOnly(['studentName']) && incoming().studentName is string && incoming().studentName.size() <= 100)
+          ||
+          // Officer check-in
+          (isOfficer() && incoming().diff(existing()).affectedKeys().hasOnly(['attended', 'attendedAt']) && incoming().attended == true && incoming().attendedAt == request.time)
+        );
+
+      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
+    }
+  }
+}
